@@ -1,0 +1,4 @@
+kanji are from the LINE Seed JP_OTF font
+roobert 24: 24 px bold
+roobert 20: 21 px bold
+roobert 11: 18 px bold

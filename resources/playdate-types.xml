@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+   <mime-type type="application/x-playdate-game">
+     <generic-icon name="application-x-playdate" />
+     <comment>Playdate Game Bundle</comment>
+     <glob pattern="*.pdx"/>
+   </mime-type>
+   <mime-type type="image/x-playdate">
+     <comment>Playdate Image</comment>
+     <generic-icon name="image-x-generic" />
+     <glob pattern="*.pdi"/>
+     <glob pattern="*.pdt"/>
+   </mime-type>
+   <mime-type type="audio/x-playdate">
+     <comment>Playdate Audio</comment>
+     <generic-icon name="audio-x-generic" />
+     <glob pattern="*.pda"/>
+   </mime-type>
+   <mime-type type="text/x-playdate-translation">
+     <comment>Playdate Translation File</comment>
+     <generic-icon name="text-x-gettext-translation" />
+     <glob pattern="*.pds"/>
+   </mime-type>
+   <mime-type type="application/x-playdate-executable">
+     <comment>Playdate Executable</comment>
+     <generic-icon name="application-x-executable" />
+     <glob pattern="*.pdz"/>
+   </mime-type>
+   <mime-type type="video/x-playdate">
+     <comment>Playdate Video</comment>
+     <generic-icon name="video-x-generic" />
+     <glob pattern="*.pdv"/>
+   </mime-type>
+   <mime-type type="font/x-playdate">
+     <comment>Playdate Font</comment>
+     <generic-icon name="font-x-generic" />
+     <glob pattern="*.pft"/>
+   </mime-type>
+   <mime-type type="application/x-playdate-firmware">
+     <comment>Playdate OS Update Image</comment>
+     <alias type="application/zip"/>
+     <generic-icon name="application-zip" />
+     <glob pattern="*.pdos"/>
+   </mime-type>
+   <mime-type type="application/x-playdate-encrypted-firmware">
+     <comment>Playdate Encrypted Firmware</comment>
+     <generic-icon name="application-x-playdate" />
+     <glob pattern="*.pdfw"/>
+   </mime-type>
+   <mime-type type="application/x-playdate-firmware-key">
+     <comment>Playdate Firmware Key</comment>
+     <generic-icon name="application-x-playdate" />
+     <glob pattern="*.pdkey"/>
+   </mime-type>
+</mime-info>

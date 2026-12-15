@@ -1,0 +1,36 @@
+version = 1
+
+[[annotations]]
+path = [
+    "src/buildsupport/*",
+    "examples/*",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright (C) Panic Inc. help@play.date"
+SPDX-License-Identifier = "0BSD"
+
+[[annotations]]
+path = [
+    "resources/fonts/*",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright (C) Panic Inc. help@play.date"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+[[annotations]]
+path = [
+    "third_party/lua/*"
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright © 1994–2025 Lua.org, PUC-Rio."
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = [
+    "src/pdconv/*",
+    "src/pdc/*",
+    "src/pdutil/*",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "open-playdate-sdk contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"

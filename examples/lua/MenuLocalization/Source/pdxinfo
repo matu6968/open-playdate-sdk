@@ -1,0 +1,4 @@
+name=menu font test
+bundleid=com.panic.menufonttest
+menuTitleFont=/System/Fonts/Roobert-20-Medium-extended
+menuMessageFont=Nontendo-Light-2x

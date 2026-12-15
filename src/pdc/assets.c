@@ -784,33 +784,164 @@ int pds_to_text(const uint8_t *data, size_t len, Buf *text, char *err, size_t er
 	return 0;
 }
 
+static const int ima_step[89] = {
+	7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41,
+	45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190,
+	209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724,
+	796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499,
+	2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845,
+	8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385,
+	24623, 27086, 29794, 32767
+};
+
+static const int ima_index[16] = {
+	-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8
+};
+
+static void ima_apply(int *pred, int *idx, int n)
+{
+	n &= 15;
+	if (*idx < 0)
+		*idx = 0;
+	if (*idx > 88)
+		*idx = 88;
+	int step = ima_step[*idx];
+	int diff = step >> 3;
+	if (n & 1)
+		diff += step >> 2;
+	if (n & 2)
+		diff += step >> 1;
+	if (n & 4)
+		diff += step;
+	if (n & 8)
+		*pred -= diff;
+	else
+		*pred += diff;
+	if (*pred > 32767)
+		*pred = 32767;
+	if (*pred < -32768)
+		*pred = -32768;
+	*idx += ima_index[n];
+	if (*idx < 0)
+		*idx = 0;
+	if (*idx > 88)
+		*idx = 88;
+}
+
+static void put_s16(Buf *b, int v)
+{
+	buf_add_byte(b, (uint8_t)v);
+	buf_add_byte(b, (uint8_t)(v >> 8));
+}
+
+/* Payload is the block size, then IMA blocks. Mono bytes are nibble-swapped
+ * (high nibble first). Stereo bytes are one sample pair, left in the high nibble. */
+static int adpcm_to_pcm(const uint8_t *p, size_t n, int stereo, Buf *pcm, char *err, size_t errlen)
+{
+	if (n < 6) {
+		snprintf(err, errlen, "truncated adpcm");
+		return -1;
+	}
+	unsigned block = (unsigned)p[0] | ((unsigned)p[1] << 8);
+	if (block < (stereo ? 8u : 4u)) {
+		snprintf(err, errlen, "bad adpcm block size");
+		return -1;
+	}
+	size_t i = 2;
+	while (i < n) {
+		size_t end = i + block;
+		if (end > n)
+			end = n;
+		if (stereo) {
+			if (end < i + 8)
+				break;
+			int lp = (int16_t)(p[i] | (p[i + 1] << 8));
+			int li = p[i + 2];
+			int rp = (int16_t)(p[i + 4] | (p[i + 5] << 8));
+			int ri = p[i + 6];
+			put_s16(pcm, lp);
+			put_s16(pcm, rp);
+			for (size_t k = i + 8; k < end; k++) {
+				ima_apply(&lp, &li, p[k] >> 4);
+				ima_apply(&rp, &ri, p[k] & 0xf);
+				put_s16(pcm, lp);
+				put_s16(pcm, rp);
+			}
+		} else {
+			if (end < i + 4)
+				break;
+			int pred = (int16_t)(p[i] | (p[i + 1] << 8));
+			int idx = p[i + 2];
+			put_s16(pcm, pred);
+			for (size_t k = i + 4; k < end; k++) {
+				ima_apply(&pred, &idx, p[k] >> 4);
+				put_s16(pcm, pred);
+				ima_apply(&pred, &idx, p[k] & 0xf);
+				put_s16(pcm, pred);
+			}
+		}
+		i = end;
+	}
+	return 0;
+}
+
 int pda_to_wav(const uint8_t *data, size_t len, Buf *wav, char *err, size_t errlen)
 {
 	Buf raw;
 	buf_init(&raw);
+	if (len < 16) {
+		snprintf(err, errlen, "truncated");
+		return -1;
+	}
+	uint32_t flags = (uint32_t)data[12] | ((uint32_t)data[13] << 8) |
+			 ((uint32_t)data[14] << 16) | ((uint32_t)data[15] << 24);
 	if (unwrap_playdate(data, len, " AUD", &raw, err, errlen))
 		return -1;
-	/* PCM payload, 8-bit signed stored; we don't have the rate in an
-	 * uncompressed header. Default 44100 mono 8-bit unsigned WAV. */
-	uint32_t rate = 44100;
-	uint16_t channels = 1;
-	uint16_t bits = 8;
-	uint32_t nbytes = (uint32_t)raw.len;
+	unsigned fmt = (flags >> 24) & 0x7fu;
+	uint32_t rate = flags & 0x00ffffffu;
+	if (rate == 0 || raw.len == 0) {
+		snprintf(err, errlen, "audio header has no sample rate");
+		buf_free(&raw);
+		return -1;
+	}
+	unsigned channels = (fmt == 1 || fmt == 3 || fmt == 5) ? 2u : 1u;
+	unsigned bits = (fmt <= 1) ? 8u : 16u;
+	Buf pcm;
+	buf_init(&pcm);
+	int rc = 0;
+	if (fmt <= 1) {
+		for (size_t i = 0; i < raw.len; i++)
+			buf_add_byte(&pcm, (uint8_t)(raw.data[i] + 0x80));
+	} else if (fmt == 2 || fmt == 3) {
+		buf_add(&pcm, raw.data, raw.len & ~(size_t)1);
+	} else if (fmt == 4 || fmt == 5) {
+		rc = adpcm_to_pcm(raw.data, raw.len, fmt == 5, &pcm, err, errlen);
+	} else {
+		snprintf(err, errlen, "unknown audio format %u", fmt);
+		rc = -1;
+	}
+	buf_free(&raw);
+	if (rc || pcm.len == 0) {
+		buf_free(&pcm);
+		if (!rc)
+			snprintf(err, errlen, "Didn't find data in audio file");
+		return -1;
+	}
+	uint32_t nbytes = (uint32_t)pcm.len;
 	buf_add(wav, "RIFF", 4);
 	buf_add_u32(wav, 36 + nbytes);
 	buf_add(wav, "WAVE", 4);
 	buf_add(wav, "fmt ", 4);
 	buf_add_u32(wav, 16);
 	buf_add_u16(wav, 1);
-	buf_add_u16(wav, channels);
+	buf_add_u16(wav, (uint16_t)channels);
 	buf_add_u32(wav, rate);
 	buf_add_u32(wav, rate * channels * bits / 8);
 	buf_add_u16(wav, (uint16_t)(channels * bits / 8));
-	buf_add_u16(wav, bits);
+	buf_add_u16(wav, (uint16_t)bits);
 	buf_add(wav, "data", 4);
 	buf_add_u32(wav, nbytes);
-	for (size_t i = 0; i < raw.len; i++)
-		buf_add_byte(wav, (uint8_t)(raw.data[i] + 0x80));
-	buf_free(&raw);
+	buf_add(wav, pcm.data, pcm.len);
+	buf_free(&pcm);
 	return 0;
 }
